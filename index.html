@@ -1,0 +1,182 @@
+﻿<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UltraClient - Serwery</title>
+    <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a101c;
+        --panel: rgba(16, 25, 41, 0.88);
+        --border: rgba(113, 156, 240, 0.28);
+        --text: #edf4ff;
+        --muted: #96a8c2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        color: var(--text);
+        background: radial-gradient(circle at 0% 0%, #182a50, transparent 35%), linear-gradient(140deg, #090f1b, #101a2d);
+      }
+      .wrap {
+        width: min(900px, 94vw);
+        margin: 20px auto;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        border-radius: 18px;
+        padding: 16px;
+        backdrop-filter: blur(10px);
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.3rem;
+      }
+      p {
+        margin: 8px 0 0;
+        color: var(--muted);
+      }
+      .list {
+        margin-top: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .item {
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.03);
+        padding: 12px;
+      }
+      .item h3 {
+        margin: 0;
+        font-size: 1rem;
+      }
+      .item .meta {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 0.84rem;
+      }
+      .chip {
+        display: inline-block;
+        margin-top: 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(103, 169, 255, 0.45);
+        background: rgba(103, 169, 255, 0.12);
+        padding: 4px 9px;
+        font-size: 0.74rem;
+      }
+      .empty {
+        text-align: center;
+        color: var(--muted);
+        border: 1px dashed rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .warn {
+        margin-top: 12px;
+        color: #ffd7a3;
+        border: 1px dashed rgba(255, 180, 100, 0.55);
+        border-radius: 12px;
+        padding: 10px 12px;
+        background: rgba(255, 180, 100, 0.08);
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <h1>UltraClient - Lista serwerow</h1>
+      <p>Launcher czyta dane z <code>/servers.json</code>.</p>
+      <div class="list" id="serversList"></div>
+    </main>
+
+    <script>
+      const serversList = document.getElementById('serversList');
+      const FALLBACK_SERVERS = [
+        {
+          id: 'rollomc',
+          name: 'RolloMC',
+          address: 'rollomc.pl',
+          version: '1.20+',
+          featured: true,
+        },
+      ];
+
+      function extractItems(payload) {
+        if (Array.isArray(payload)) return payload;
+        if (Array.isArray(payload?.items)) return payload.items;
+        if (Array.isArray(payload?.servers)) return payload.servers;
+        if (Array.isArray(payload?.data)) return payload.data;
+        if (Array.isArray(payload?.list)) return payload.list;
+        return [];
+      }
+
+      function renderItems(items) {
+        if (!items.length) {
+          serversList.innerHTML = '<div class="empty">Brak serwerow.</div>';
+          return;
+        }
+
+        serversList.innerHTML = items.map((server) => {
+          const address = server.address || server.ip || server.host || '-';
+          const name = server.name || server.title || address;
+          const version = server.version || server.mcVersion || '-';
+          const featured = Boolean(server.featured || server.top || server.promoted);
+          return `
+            <article class="item">
+              <h3>${name}</h3>
+              <div class="meta">Adres: <code>${address}</code> | Wersja: ${version}</div>
+              ${featured ? '<span class="chip">PROMOWANY</span>' : ''}
+            </article>
+          `;
+        }).join('');
+      }
+
+      async function fetchJson(candidates) {
+        const errors = [];
+        for (const url of candidates) {
+          try {
+            const response = await fetch(url, { cache: 'no-store' });
+            if (!response.ok) {
+              errors.push(`${url} -> HTTP ${response.status}`);
+              continue;
+            }
+            return {
+              url,
+              payload: await response.json(),
+            };
+          } catch (error) {
+            errors.push(`${url} -> ${error.message}`);
+          }
+        }
+
+        throw new Error(errors.join(' | ') || 'Brak odpowiedzi z servers.json');
+      }
+
+      async function loadServers() {
+        try {
+          const candidates = ['./servers.json', '/servers.json'];
+          const { payload } = await fetchJson(candidates);
+          const items = extractItems(payload);
+          renderItems(items);
+        } catch (error) {
+          renderItems(FALLBACK_SERVERS);
+          const hint = location.protocol === 'file:'
+            ? 'Wykryto file://. Otworz strone przez HTTP/HTTPS (np. Netlify), nie bezposrednio z dysku.'
+            : 'Sprawdz czy servers.json jest opublikowany w tym samym serwisie.';
+          serversList.insertAdjacentHTML('beforeend', `<div class="warn">Blad odczytu listy serwerow: ${error.message}<br/>${hint}</div>`);
+        }
+      }
+
+      loadServers();
+    </script>
+  </body>
+</html>
